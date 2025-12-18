@@ -1,0 +1,5 @@
+discogs-client
+fpdf2
+qrcode
+Pillow
+tqdm

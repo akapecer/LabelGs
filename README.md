@@ -36,4 +36,18 @@ Si aprirà un'interfaccia grafica semplice e intuitiva da cui potrai:
 
 **Nota**: La prima volta che avvii lo script, l'installazione automatica potrebbe richiedere qualche minuto. Dalle volte successive, l'avvio sarà immediato.
 
+---
+
+### Risoluzione Problemi (Solo per Utenti Mac)
+
+Se, dopo aver fatto clic con il tasto destro e scelto "Apri", visualizzi ancora un messaggio di errore che indica che l'applicazione è "danneggiata" o "incompleta", segui questi passaggi per autorizzarla manualmente:
+
+1.  Apri l'applicazione **Terminale** (la trovi in `Applicazioni > Utility`).
+2.  Scrivi `chmod +x ` nel terminale (con uno spazio alla fine) ma **non premere Invio**.
+3.  Apri la cartella del progetto e naviga fino a `LabelGs.app/Contents/MacOS/`.
+4.  **Trascina** il file `LabelGs` (quello senza estensione) dalla cartella `MacOS` direttamente nella finestra del Terminale. Il percorso completo del file apparirà automaticamente.
+5.  Ora premi **Invio** nel Terminale.
+
+Chiudi il Terminale e prova a riavviare `LabelGs.app`. Ora si aprirà correttamente.
+
 Al termine, troverai tutte le etichette salvate come file PDF separati nella cartella `etichette_singole`.

@@ -1,0 +1,276 @@
+<!-- c:\Users\SaintPeter\Desktop\LAVORI2025\FLACODISCOGSLABEL\etichette-discogs\templates\index.html -->
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LabelGs Web</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="manifest" href="{{ url_for('serve_manifest') }}">
+    <meta name="theme-color" content="#0d6efd">
+    <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+    <link rel="icon" type="image/x-icon" href="/static/icons/favicon.ico">
+    <style>
+        body { background-color: #f8f9fa; padding-top: 20px; }
+        .card { margin-bottom: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .header-logo { max-width: 50px; margin-right: 10px; }
+        
+        /* Stile per l'overlay di caricamento */
+        .loading-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255, 255, 255, 0.9); z-index: 9999;
+            display: none; justify-content: center; align-items: center; flex-direction: column;
+        }
+        .spinner-custom {
+            width: 60px; height: 60px;
+            border: 6px solid #e9ecef; border-top: 6px solid #0d6efd;
+            border-radius: 50%; animation: spin 1s linear infinite;
+            margin-bottom: 15px;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+    <!-- Auto-refresh: Se sta caricando, ricarica la pagina ogni 2 secondi -->
+    {% if data.is_loading %}
+    <script>
+        setTimeout(function() { window.location.reload(); }, 2000);
+    </script>
+    {% endif %}
+</head>
+<body>
+    <!-- Overlay di Caricamento -->
+    <div id="loadingOverlay" class="loading-overlay">
+        <!-- Se vuoi usare una GIF o un'immagine tua, sostituisci il div qui sotto con: <img src="/static/tuo_spinner.gif" width="80"> -->
+        <div class="spinner-custom"></div>
+        <h4 class="text-primary">Elaborazione in corso...</h4>
+        <p class="text-muted">Stiamo generando il PDF. Il download partirà automaticamente.</p>
+        <button class="btn btn-sm btn-outline-secondary mt-3" onclick="hideLoader()">Nascondi</button>
+    </div>
+
+    <div class="container">
+        <div class="d-flex justify-content-end mb-2">
+            <a href="/logout" class="btn btn-sm btn-outline-secondary">Esci (Logout)</a>
+        </div>
+        <div class="text-center mb-4">
+            <h1>LabelGs Web</h1>
+            <p class="lead">Generatore di Etichette per Vinili da Discogs</p>
+        </div>
+
+        <!-- Messaggi Flash -->
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+                        {{ message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <!-- Stato Collezione -->
+        <div class="card">
+            <div class="card-header bg-primary text-white">
+                Stato Collezione
+            </div>
+            <div class="card-body">
+                {% if data.username %}
+                    <h5 class="card-title">Connesso come: <strong>{{ data.username }}</strong></h5>
+                    <p class="card-text">Dischi caricati: <strong>{{ data['items']|length }}</strong></p>
+                    <form action="/load_collection" method="POST">
+                        <button type="submit" class="btn btn-outline-primary btn-sm">Ricarica Collezione</button>
+                    </form>
+                {% else %}
+                    <p class="card-text">Nessuna collezione caricata.</p>
+                    <form action="/load_collection" method="POST">
+                        <button type="submit" class="btn btn-primary" {% if data.is_loading %}disabled{% endif %}>
+                            {% if data.is_loading %}Caricamento in corso...{% else %}Carica Collezione da Discogs{% endif %}
+                        </button>
+                    </form>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Form Generazione -->
+        <form action="/generate" method="POST" enctype="multipart/form-data">
+            <div class="row">
+                <!-- Configurazione Dimensioni -->
+                <div class="col-md-12">
+                    <div class="card">
+                        <div class="card-header">Configurazione Etichetta (mm)</div>
+                        <div class="card-body">
+                            <div class="row g-3">
+                                <div class="col-md-3">
+                                    <label class="form-label">Larghezza Etichetta</label>
+                                    <input type="number" class="form-control" name="label_width" value="90">
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label">Altezza Etichetta</label>
+                                    <input type="number" class="form-control" name="label_height" value="38">
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label">Larghezza Logo</label>
+                                    <input type="number" class="form-control" name="logo_width" value="15">
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label">Dimensione QR</label>
+                                    <input type="number" class="form-control" name="qr_code_size" value="18">
+                                </div>
+                                <div class="col-md-12">
+                                    <div class="form-check form-switch">
+                                        <input class="form-check-input" type="checkbox" name="include_qr" id="includeQrCheck" checked>
+                                        <label class="form-check-label" for="includeQrCheck">Includi QR Code</label>
+                                    </div>
+                                </div>
+                                <div class="col-md-12" id="customQrContainer">
+                                    <label class="form-label">Link QR Personalizzato (Opzionale)</label>
+                                    <input type="text" class="form-control" name="custom_qr_url" placeholder="Lascia vuoto per usare il link Discogs">
+                                    <div class="form-text">Se inserito, tutti i QR code punteranno a questo indirizzo invece che alla pagina Discogs.</div>
+                                </div>
+                                <div class="col-md-12">
+                                    <label class="form-label">Logo Personalizzato</label>
+                                    
+                                    {% if has_user_logo %}
+                                    <div class="mb-2 p-2 border rounded bg-light">
+                                        <div class="small text-muted mb-1">Logo Attuale salvato:</div>
+                                        <img src="{{ url_for('user_logo_image') }}?t={{ timestamp }}" style="max-height: 40px;">
+                                    </div>
+                                    {% endif %}
+
+                                    <div class="input-group">
+                                        <input type="file" class="form-control" name="logo_file" accept="image/*" id="logoInput">
+                                        <a href="/download_sample_label" id="previewLink" class="btn btn-outline-secondary" title="Scarica un'etichetta di esempio PDF con le dimensioni attuali">Scarica Anteprima</a>
+                                    </div>
+                                    <div class="form-text">Carica un'immagine per impostare o aggiornare il logo (verrà salvato per le prossime volte).</div>
+                                    <div class="mt-2">
+                                        <img id="logoPreview" src="#" alt="Anteprima Nuovo Logo" style="display: none; max-height: 80px; border: 1px solid #ddd; padding: 4px; border-radius: 4px;">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Azioni di Stampa -->
+                <div class="col-md-6">
+                    <div class="card h-100">
+                        <div class="card-header">Stampa Recenti</div>
+                        <div class="card-body">
+                            <div class="input-group mb-3">
+                                <span class="input-group-text">Numero dischi</span>
+                                <input type="number" class="form-control" name="num_recent" value="10">
+                                <button class="btn btn-success" type="submit" name="action" value="recent">Stampa</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-6">
+                    <div class="card h-100">
+                        <div class="card-header">Filtra per Genere</div>
+                        <div class="card-body">
+                            <div class="input-group mb-3">
+                                <input type="text" class="form-control" name="genre_filter" placeholder="Es. Rock, Electronic">
+                                <button class="btn btn-success" type="submit" name="action" value="genre">Filtra e Stampa</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="col-md-12 mt-3">
+                    <div class="d-grid gap-2">
+                        <button class="btn btn-warning" type="submit" name="action" value="all" onclick="return confirm('Sei sicuro di voler stampare l\'intera collezione? L\'operazione potrebbe richiedere molto tempo.');">Stampa Tutta la Collezione (Attenzione: Lento)</button>
+                    </div>
+                </div>
+            </div>
+        </form>
+
+        <!-- Rimozione -->
+        <div class="card mt-4 border-danger">
+            <div class="card-header bg-danger text-white">Rimuovi Disco Venduto</div>
+            <div class="card-body">
+                <form action="/remove" method="POST" onsubmit="return confirm('Sei sicuro di voler rimuovere questo disco?');">
+                    <div class="input-group">
+                        <span class="input-group-text">ID Disco</span>
+                        <input type="number" class="form-control" name="remove_id" required>
+                        <button class="btn btn-outline-danger" type="submit">Rimuovi Definitivamente</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        document.getElementById('logoInput').addEventListener('change', function(event) {
+            const file = event.target.files[0];
+            const preview = document.getElementById('logoPreview');
+            
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    preview.src = e.target.result;
+                    preview.style.display = 'block';
+                }
+                reader.readAsDataURL(file);
+            } else {
+                preview.src = '#';
+                preview.style.display = 'none';
+            }
+        });
+
+        // Registrazione Service Worker per PWA
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', function() {
+                navigator.serviceWorker.register("{{ url_for('serve_sw') }}").then(function(registration) {
+                    console.log('ServiceWorker registrato con successo: ', registration.scope);
+                }, function(err) {
+                    console.log('Registrazione ServiceWorker fallita: ', err);
+                });
+            });
+        }
+
+        // Gestione Spinner di Caricamento
+        function showLoader() {
+            document.getElementById('loadingOverlay').style.display = 'flex';
+        }
+        function hideLoader() {
+            document.getElementById('loadingOverlay').style.display = 'none';
+        }
+
+        // Attiva lo spinner quando si invia il form di generazione
+        const generateForm = document.querySelector('form[action="/generate"]');
+        if (generateForm) {
+            generateForm.addEventListener('submit', function() {
+                showLoader();
+                // Opzionale: nascondi automaticamente dopo 30 secondi se il download non avviene per qualche errore
+                setTimeout(hideLoader, 30000);
+            });
+        }
+
+        // Aggiorna il link di anteprima con le dimensioni correnti inserite nel form
+        function updatePreviewLink() {
+            const width = document.querySelector('input[name="label_width"]').value;
+            const height = document.querySelector('input[name="label_height"]').value;
+            const logoWidth = document.querySelector('input[name="logo_width"]').value;
+            const qrSize = document.querySelector('input[name="qr_code_size"]').value;
+            const includeQr = document.getElementById('includeQrCheck').checked;
+            const customQrUrl = document.querySelector('input[name="custom_qr_url"]').value;
+            
+            const link = document.getElementById('previewLink');
+            link.href = `/download_sample_label?width=${width}&height=${height}&logo_width=${logoWidth}&qr_size=${qrSize}&include_qr=${includeQr}&custom_qr_url=${encodeURIComponent(customQrUrl)}`;
+        }
+
+        // Aggiungi listener agli input per aggiornare il link in tempo reale
+        document.querySelectorAll('input[name="label_width"], input[name="label_height"], input[name="logo_width"], input[name="qr_code_size"]').forEach(input => {
+            input.addEventListener('input', updatePreviewLink);
+        });
+        document.getElementById('includeQrCheck').addEventListener('change', updatePreviewLink);
+        document.querySelector('input[name="custom_qr_url"]').addEventListener('input', updatePreviewLink);
+        // Inizializza al caricamento
+        updatePreviewLink();
+    </script>
+</body>
+</html>

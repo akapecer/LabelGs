@@ -1,5 +1,7 @@
-discogs-client
-fpdf2
+flask
+discogs_client
 qrcode
+fpdf
 Pillow
 tqdm
+gunicorn

@@ -12,15 +12,16 @@ import itertools # Aggiunto per gestire la paginazione
 # --- CONFIGURAZIONE INIZIALE ---
 # Legge la configurazione dal file config.ini
 config = configparser.ConfigParser()
-if not config.read('config.ini'):
-    print("Errore: File 'config.ini' non trovato. Assicurati che esista e sia nella stessa cartella dello script.")
-    exit()
+config.read('config.ini')
 
-try:
-    DISCOGS_USER_TOKEN = config.get('discogs', 'user_token')
-except (configparser.NoSectionError, configparser.NoOptionError):
-    print("Errore: 'user_token' non trovato nel file config.ini. Assicurati che sia presente nella sezione [discogs].")
-    exit()
+# Tenta di leggere dalle Variabili d'Ambiente (per Northflank), altrimenti dal config.ini
+DISCOGS_USER_TOKEN = os.environ.get('DISCOGS_USER_TOKEN')
+if not DISCOGS_USER_TOKEN:
+    try:
+        DISCOGS_USER_TOKEN = config.get('discogs', 'user_token')
+    except (configparser.NoSectionError, configparser.NoOptionError):
+        print("Errore: 'user_token' non trovato né nelle variabili d'ambiente né nel file config.ini.")
+        # Non usiamo exit() qui per evitare crash immediati se importato, ma gestiamo l'errore dopo
 
 # Il nome del file del tuo logo (deve trovarsi nella stessa cartella dello script).
 LOGO_FILE = 'logo.png'
@@ -47,7 +48,7 @@ class PDF(FPDF):
             print(f"ERRORE: Font DejaVu non trovato. Assicurati che i file 'DejaVuSans.ttf', 'DejaVuSans-Bold.ttf' e 'DejaVuSans-Oblique.ttf' siano nella cartella dello script. Dettagli: {e}")
             exit()
 
-    def add_label(self, item_data, label_width, label_height, logo_width, qr_code_size, start_x=0, start_y=0):
+    def add_label(self, item_data, label_width, label_height, logo_width, qr_code_size, start_x=0, start_y=0, logo_path=None, include_qr=True, custom_qr_url=None):
         """
         Aggiunge una singola etichetta alla pagina corrente.
         start_x e start_y definiscono il punto di partenza del disegno.
@@ -62,22 +63,26 @@ class PDF(FPDF):
         # --- 1. INSERISCI LOGO (IN ALTO) E QR CODE (IN BASSO) A DESTRA ---
         # Posiziona il Logo in alto a destra
         try:
-            logo_path = LOGO_FILE
-            if os.path.exists(logo_path):
-                with Image.open(logo_path) as img:
+            current_logo = logo_path if logo_path else LOGO_FILE
+            if os.path.exists(current_logo):
+                with Image.open(current_logo) as img:
                     # Calcola l'altezza del logo mantenendo l'aspect ratio
                     logo_h = logo_width * (img.height / img.width)
-                    self.image(logo_path, x + label_width - logo_width - 4, y + 2, logo_width)
+                    self.image(current_logo, x + label_width - logo_width - 4, y + 2, logo_width)
             else:
-                print(f"Attenzione: File logo '{LOGO_FILE}' non trovato. L'area del logo rimarrà vuota.")
+                # Non stampiamo l'errore per ogni etichetta se manca il logo di default, solo se specificato
+                if logo_path:
+                    print(f"Attenzione: File logo '{current_logo}' non trovato.")
         except Exception as e:
             print(f"\nAttenzione: Errore durante l'inserimento del logo: {e}")
 
         # Posiziona il QR Code in basso a destra
-        qr_code_path = self._generate_qr_code(item_data['url'], item_data['id'])
-        if qr_code_path:
-            self.image(qr_code_path, x + label_width - qr_code_size - 2, y + label_height - qr_code_size - 2, qr_code_size)
-            os.remove(qr_code_path) # Rimuovi il file temporaneo del QR code
+        if include_qr:
+            url_to_encode = custom_qr_url if custom_qr_url else item_data['url']
+            qr_code_path = self._generate_qr_code(url_to_encode, item_data['id'])
+            if qr_code_path:
+                self.image(qr_code_path, x + label_width - qr_code_size - 2, y + label_height - qr_code_size - 2, qr_code_size)
+                os.remove(qr_code_path) # Rimuovi il file temporaneo del QR code
 
 
         # --- 3. INSERISCI TESTI ---
@@ -146,14 +151,14 @@ def sanitize_filename(name):
     """
     return "".join(c for c in name if c.isalnum() or c in (' ', '.', '_')).rstrip()
 
-def create_single_label_pdf(item_data, output_folder, label_width, label_height, logo_width, qr_code_size):
+def create_single_label_pdf(item_data, output_folder, label_width, label_height, logo_width, qr_code_size, logo_path=None, include_qr=True, custom_qr_url=None):
     pdf = PDF(orientation='P', unit='mm', format=(label_width, label_height))
     pdf.add_page()
     pdf.set_left_margin(0)
     pdf.set_right_margin(0)
     pdf.set_top_margin(0)
     pdf.set_auto_page_break(auto=False, margin=0) # Disattiva i margini e il page break automatico
-    pdf.add_label(item_data, label_width, label_height, logo_width, qr_code_size, start_x=0, start_y=0) # Disegna partendo da (0,0)
+    pdf.add_label(item_data, label_width, label_height, logo_width, qr_code_size, start_x=0, start_y=0, logo_path=logo_path, include_qr=include_qr, custom_qr_url=custom_qr_url) # Disegna partendo da (0,0)
     filename = sanitize_filename(f"{item_data['artist']} - {item_data['title']} - {item_data['id']}") + ".pdf"
     pdf.output(os.path.join(output_folder, filename))
 
@@ -162,7 +167,7 @@ def get_discogs_collection():
     Si connette a Discogs e recupera la collezione.
     Restituisce gli oggetti necessari per le altre operazioni.
     """
-    if not DISCOGS_USER_TOKEN or DISCOGS_USER_TOKEN == 'IL_TUO_USER_TOKEN':
+    if not DISCOGS_USER_TOKEN or DISCOGS_USER_TOKEN == 'IL_TUO_USER_TOKEN' or DISCOGS_USER_TOKEN == 'None':
         raise Exception("Errore: Il token utente di Discogs non è stato impostato nel file 'config.ini'.")
 
     client = discogs_client.Client('LabelGenerator/0.1', user_token=DISCOGS_USER_TOKEN)
@@ -185,16 +190,15 @@ def remove_item_from_collection(collection_folder, items_to_process, release_id_
     except Exception as e:
         return f"Errore durante la rimozione: {e}"
 
-def generate_labels(items_to_print, label_width, label_height, logo_width, qr_code_size, update_progress_callback=None):
+def generate_labels(items_to_print, label_width, label_height, logo_width, qr_code_size, update_progress_callback=None, output_base_folder='etichette_singole', custom_logo_path=None, include_qr=True, custom_qr_url=None):
     """
     Funzione principale che orchestra il processo di creazione delle etichette.
+    Restituisce un messaggio di successo con il percorso.
     """
-    # Crea la cartella di output se non esiste
-    output_folder = 'etichette_singole'
-    os.makedirs(output_folder, exist_ok=True)
+    os.makedirs(output_base_folder, exist_ok=True)
 
     try:
-        grading_field_name = config.get('collection', 'grading_custom_field_name')
+        grading_field_name = os.environ.get('GRADING_CUSTOM_FIELD_NAME') or config.get('collection', 'grading_custom_field_name')
     except (configparser.NoSectionError, configparser.NoOptionError):
         grading_field_name = None
 
@@ -239,16 +243,15 @@ def generate_labels(items_to_print, label_width, label_height, logo_width, qr_co
             }
             
             # Aggiunge l'etichetta al PDF
-            create_single_label_pdf(item_data, output_folder, label_width, label_height, logo_width, qr_code_size)
+            create_single_label_pdf(item_data, output_base_folder, label_width, label_height, logo_width, qr_code_size, logo_path=custom_logo_path, include_qr=include_qr, custom_qr_url=custom_qr_url)
             
             if update_progress_callback:
                 progress = (i + 1) / total_items * 100
-                message = f"Generata etichetta per: {item_data['title']}"
+                message = f"Generata etichetta per: {release.title}"
                 update_progress_callback(progress, message)
 
         except Exception as e:
             error_message = f"Errore su ID {release.id} ({release.title}): {e}"
-            if update_progress_callback:
-                update_progress_callback(None, error_message)
+            print(error_message) # Stampa l'errore per il log del server
 
-    return f"Operazione completata. Le etichette sono in '{output_folder}'."
+    return f"Operazione completata. File salvati in: {output_base_folder}"

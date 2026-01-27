@@ -1,16 +1,6 @@
-# Ambiente virtuale di Python
 venv/
-
-# Cache di Python
 __pycache__/
-*.pyc
-
-# File temporanei generati dallo script
-temp_qr_*.png
-
-# Cartella con i PDF generati
+*.pdf
+config.ini
+temp_web_output/
 etichette_singole/
-
-# File specifici di macOS e Windows
-.DS_Store
-Thumbs.db
